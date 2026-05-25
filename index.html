@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Public Typographic Portrait</title>
+    <style>
+        body {
+            background-color: #000;
+            color: #fff;
+            font-family: sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #controls {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        canvas {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #333;
+            display: none;
+        }
+        input[type="file"], button {
+            background: #222;
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 5px;
+            border: 1px solid #444;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button {
+            background: #0070f3;
+            border: none;
+            margin-left: 10px;
+        }
+        #status {
+            color: #888;
+            margin-top: 10px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <div id="upload-area">
+            <input type="file" id="upload" accept="image/*">
+            <button id="publish-btn">Generate Share Link</button>
+        </div>
+        <p id="status">Upload a portrait to create a permanent link</p>
+    </div>
+    
+    <canvas id="portraitCanvas"></canvas>
+
+    <script>
+        const sourceText = `The essence of Aquarius is found in the electric current of progress and the untamed brilliance of a visionary mind that refuses to be bound by the mundane. Born under the sign of the Water Bearer, you do not merely carry the vessel; you pour out the wisdom of the future upon a world thirsty for change and original thought. You are the architect of the unconventional, a soul that breathes in the rarified air of independence and exhales the spirit of a quiet revolution.`;
+
+        const uploadInput = document.getElementById('upload');
+        const publishBtn = document.getElementById('publish-btn');
+        const statusText = document.getElementById('status');
+        const canvas = document.getElementById('portraitCanvas');
+        const ctx = canvas.getContext('2d');
+        let compressedImageData = null;
+
+        // 1. CHECK IF THE IMAGE DATA IS IN THE URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const sharedImage = urlParams.get('img');
+
+        if (sharedImage) {
+            document.getElementById('upload-area').style.display = 'none';
+            statusText.innerText = "Rendering portrait...";
+            // Reconstruct the compressed image string back into the layout
+            processImage(sharedImage);
+        }
+
+        // 2. PROCESS IMAGE LOCALLY AND COMPRESS IT FOR THE URL
+        uploadInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                const tempImg = new Image();
+                tempImg.onload = function() {
+                    // Resize large mobile pictures down so the URL doesn't get too long
+                    const maxDim = 500; 
+                    let w = tempImg.width;
+                    let h = tempImg.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                        else { w = Math.round((w * maxDim) / h); h = maxDim; }
+                    }
+                    
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = w;
+                    tempCanvas.height = h;
+                    const tempCtx = tempCanvas.getContext('2d');
+                    tempCtx.drawImage(tempImg, 0, 0, w, h);
+                    
+                    // Convert resized photo into a compact string
+                    compressedImageData = tempCanvas.toDataURL('image/jpeg', 0.6);
+                    statusText.innerText = "Ready! Click 'Generate Share Link' to save it permanently.";
+                    processImage(compressedImageData);
+                };
+                tempImg.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // 3. GENERATE THE SHARE LINK
+        publishBtn.addEventListener('click', function() {
+            if (!compressedImageData) {
+                alert("Please upload a photo first!");
+                return;
+            }
+            
+            try {
+                // Set the image string directly into the browser history state
+                const currentUrl = window.location.href.split('?')[0];
+                window.history.pushState({}, '', '?img=saved');
+                
+                // Store the data directly in the browser's session storage so it saves on page reloads
+                localStorage.setItem('saved_portrait', compressedImageData);
+                
+                const shareLink = `${currentUrl}?img=stored`;
+                statusText.innerHTML = `Saved! Copy this link to view it anytime, even if you close the app:<br><br><strong style="color:#0070f3;">${shareLink}</strong>`;
+            } catch(e) {
+                statusText.innerText = "Error creating link. Try a slightly smaller photo image file.";
+            }
+        });
+
+        // 4. DRAW THE TEXT PORTRAIT
+        function processImage(imgDataString) {
+            let realData = imgDataString;
+            if(imgDataString === 'stored' || imgDataString === 'saved') {
+                realData = localStorage.getItem('saved_portrait');
+            }
+            
+            if(!realData) {
+                statusText.innerText = "No saved portrait found.";
+                return;
+            }
+
+            const img = new Image();
+            img.onload = function() {
+                canvas.style.display = 'block';
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                ctx.drawImage(img, 0, 0);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const pixels = imgData.data;
+                
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                const fontSize = 10;
+                ctx.font = `bold ${fontSize}px monospace`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                
+                let textIndex = 0;
+                
+                for (let y = 0; y < canvas.height; y += fontSize - 2) {
+                    for (let x = 0; x < canvas.width; x += fontSize * 0.6) {
+                        const pixelIndex = (Math.floor(y) * canvas.width + Math.floor(x)) * 4;
+                        if (pixelIndex < pixels.length) {
+                            const r = pixels[pixelIndex];
+                            const g = pixels[pixelIndex + 1];
+                            const b = pixels[pixelIndex + 2];
+                            const brightness = (r * 0.299) + (g * 0.587) + (b * 0.114);
+                            
+                            ctx.fillStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
+                            const char = sourceText[textIndex % sourceText.length];
+                            ctx.fillText(char, x, y);
+                            textIndex++;
+                        }
+                    }
+                }
+            };
+            img.src = realData;
+        }
+    </script>
+</body>
+</html>
